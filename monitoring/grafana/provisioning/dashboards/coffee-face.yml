@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: Coffee Face
+    orgId: 1
+    folder: Coffee Face
+    type: file
+    disableDeletion: true
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards

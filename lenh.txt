@@ -1,0 +1,193 @@
+HƯỚNG DẪN CHẠY COFFEE FACE VỚI NHIỀU CHI NHÁNH
+
+Mô hình hoạt động
+
+                 TẦNG CHI NHÁNH
+       +-----------+  +-----------+  +-----------+  +-----------+
+       | Chi nhánh |  | Chi nhánh |  | Chi nhánh |  | Chi nhánh |
+       |     A     |  |     B     |  |     C     |  |     D     |
+       |  Client   |  |  Client   |  |  Client   |  |  Client   |
+       +-----+-----+  +-----+-----+  +-----+-----+  +-----+-----+
+             |              |              |              |
+             +--------------+------+-------+--------------+
+                                   |
+                              ZeroTier LAN
+                                   |
+                 TẦNG TIẾP NHẬN VÀ XỬ LÝ
+                       +-----------+
+                       | RabbitMQ  |
+                       +-----+-----+
+                             |
+                       +-----v-----+
+                       | Server AI |
+                       |InsightFace|
+                       +-----+-----+
+                             |
+                     TẦNG LƯU TRỮ DỮ LIỆU
+                       +-----v---------+
+                       | coffee_shop.db|
+                       +---------------+
+
+- Mỗi chi nhánh A, B, C, D chạy giao diện client và có BRANCH_ID riêng.
+- RabbitMQ, AI và coffee_shop.db chạy tập trung trên máy chủ trung tâm.
+- Chỉ máy chủ trung tâm cần chạy Docker; các máy chi nhánh kết nối qua ZeroTier.
+
+1. KHỞI ĐỘNG MÁY CHỦ TRUNG TÂM
+
+Thực hiện toàn bộ mục này trên máy chủ lưu coffee_shop.db và chạy RabbitMQ,
+AI, Prometheus, Grafana.
+
+1. Mở Docker Desktop và chờ Docker khởi động xong.
+2. Mở CMD, chuyển đến thư mục dự án:
+
+   cd /d D:\coffee-face-system
+
+3. Nếu chưa có tệp .env, tạo tệp từ mẫu:
+
+   copy .env.example .env
+
+   Mở .env và đặt các giá trị trên máy chủ:
+   - RABBITMQ_HOST=localhost
+   - RABBITMQ_USER và RABBITMQ_PASSWORD: thông tin đăng nhập RabbitMQ.
+   - GRAFANA_ADMIN_PASSWORD: mật khẩu riêng để đăng nhập Grafana.
+
+4. Kích hoạt môi trường Python và cài/cập nhật thư viện:
+
+   .venv\Scripts\activate.bat
+   python -m pip install -r requirements.txt
+
+5. Khởi động RabbitMQ, Prometheus và Grafana:
+
+   docker compose up -d
+
+6. Khởi động server Python đúng một lần:
+
+   python server\main.py
+
+Giữ cửa sổ CMD đang chạy server mở trong suốt thời gian sử dụng. Không mở
+thêm tiến trình server thứ hai. Lệnh docker compose up -d ở bước 5 đã khởi
+động cả RabbitMQ lẫn các dịch vụ giám sát; không cần chạy chúng riêng.
+
+RabbitMQ Management có thể xem trên máy chủ tại:
+
+   http://localhost:15672
+
+
+2. CẤU HÌNH VÀ CHẠY TỪNG MÁY CHI NHÁNH
+
+Thực hiện các bước sau trên từng máy chi nhánh. Máy chi nhánh chỉ chạy
+client, không chạy Docker, RabbitMQ, Prometheus, Grafana hay server AI.
+
+1. Mở CMD tại thư mục dự án trên máy chi nhánh. Nếu thư mục không nằm ở
+   D:\coffee-face-system, hãy thay bằng đường dẫn thực tế. Có thể mở thư mục
+   dự án bằng File Explorer, sao chép đường dẫn trên thanh địa chỉ, rồi dùng
+   lệnh cd:
+
+   cd /d D:\coffee-face-system
+
+   Đảm bảo đường dẫn này là thư mục chứa các thư mục client và server.
+
+2. Nếu chưa có tệp .env trên máy chi nhánh, tạo tệp từ mẫu:
+
+   copy .env.example .env
+
+3. Nếu chưa có môi trường Python, tạo môi trường và cài thư viện:
+
+   python -m venv .venv
+   .venv\Scripts\activate.bat
+   python -m pip install -r requirements.txt
+
+   Nếu đã có .venv, chỉ cần kích hoạt:
+
+   .venv\Scripts\activate.bat
+
+   Nếu .venv nằm ở nơi khác, dùng đường dẫn thực tế đến activate.bat. Ví dụ:
+
+   C:\duong-dan-toi-du-an\.venv\Scripts\activate.bat
+
+4. Mở tệp .env trên máy chi nhánh và cập nhật cấu hình:
+   - RABBITMQ_HOST: địa chỉ IP ZeroTier của máy chủ trung tâm.
+   - Tên người dùng và mật khẩu RabbitMQ: dùng thông tin đã cấu hình trên
+     máy chủ.
+   - BRANCH_ID: đặt mã riêng, không trùng với bất kỳ chi nhánh nào khác
+     (ví dụ: CHI_NHANH_D).
+
+   Mỗi máy chi nhánh phải có BRANCH_ID duy nhất. Dùng mã client mới nhất của
+   dự án để request có trường timestamp phục vụ đo thời gian chờ queue.
+
+5. Chạy giao diện chi nhánh:
+
+   python client\branch_ui.py
+
+
+3. QUY TRÌNH TIẾP NHẬN ĐƠN
+
+Thực hiện trên giao diện client của máy chi nhánh:
+
+1. Nhận diện khách bằng webcam hoặc kiểm tra ảnh tải lên.
+2. Chọn món và số lượng. Có thể chọn món trước hoặc sau khi nhận diện.
+3. Nếu là khách quen, kiểm tra tên hiển thị và bấm xác nhận để lưu đơn.
+4. Nếu là khách mới hoặc kết quả chưa chắc chắn, nhập tên rồi bấm tạo hồ sơ
+   và lưu đơn.
+
+Chỉ cần quét webcam một lần. Sau khi xác nhận, server dùng kết quả nhận diện
+đó để lưu đơn, không quét webcam hay nhận diện lại.
+Nếu không phát hiện được khuôn mặt, đơn hàng sẽ không được lưu. Kết quả nhận
+diện tạm thời hết hạn sau 5 phút; nếu server khởi động lại hoặc phiên hết hạn,
+cần nhận diện lại.
+
+
+4. THEO DÕI REQUEST VÀ BEHAVIOR BẰNG GRAFANA
+
+Dự án sử dụng RabbitMQ queue face_requests thật. Prometheus thu thập số liệu
+tổng hợp; Tempo lưu trace để xem từng workflow qua các bước xử lý server.
+
+THAO TÁC TRÊN MÁY CHỦ:
+
+- Cài dependencies server sau khi cập nhật code:
+
+   python -m pip install -r requirements.txt
+
+- Nếu đã làm mục 1, RabbitMQ, Prometheus, Grafana, Tempo và server đã được khởi động.
+  Không chạy python server\main.py lần nữa.
+- Nếu chỉ cần bật lại các container, mở CMD tại thư mục dự án và chạy:
+
+   docker compose up -d
+
+  Lệnh này không khởi động thêm server Python.
+- Server Python chỉ chạy một tiến trình. Nếu server chưa chạy, kích hoạt
+  .venv rồi chạy python server\main.py. Nếu cần chạy lại server sau khi cập
+  nhật mã nguồn, nhấn Ctrl+C ở cửa sổ server đang chạy rồi mới khởi động lại
+  đúng một lần.
+
+THAO TÁC TRÊN MÁY CHI NHÁNH:
+
+- Cập nhật mã client mới nhất và chạy python client\branch_ui.py như mục 2.
+- Client mới hiển thị Trace ID sau khi gửi request; client cũ vẫn hoạt động,
+  nhưng không nối lượt nhận diện với lượt đặt đơn thành cùng một trace.
+
+XEM BIỂU ĐỒ:
+
+- Mở http://localhost:3001 trên máy chủ, đăng nhập bằng tài khoản admin và
+  GRAFANA_ADMIN_PASSWORD trong .env. Dashboard "Coffee Face - RabbitMQ
+  Overview" có biểu đồ worker nhận/hoàn tất request, backlog queue, p95 thời
+  gian chờ/xử lý theo identify/place_order và tỷ lệ lỗi.
+- Mở http://localhost:9091 để truy vấn metrics trong Prometheus. Trang
+  http://localhost:9091/targets cho biết RabbitMQ và worker có được scrape hay
+  không. Worker chỉ hiện UP khi server Python đang chạy.
+- Để xem behavior của một request, mở Grafana Explore, chọn datasource Tempo,
+  rồi tìm theo Trace ID hiện trên giao diện client. Trace hiển thị các span như
+  server.identify/place_order, InsightFace, SQLite, gửi phản hồi RabbitMQ và ack.
+  Lượt identify và place_order cùng phiên dùng chung Trace ID.
+
+RabbitMQ metrics lấy từ queue face_requests hiện tại. Tempo nhận trace qua cổng
+4318 chỉ trên localhost. Cổng 15692 chỉ dùng
+trong mạng Docker, không publish ra máy chủ; Grafana và Prometheus chỉ bind
+vào localhost.
+
+Metric thời gian chờ queue dùng timestamp do client gửi lên, vì vậy cần đồng
+bộ đồng hồ trên máy chi nhánh và máy chủ. Nếu Prometheus không scrape được
+worker trên Windows, hãy kiểm tra Docker Desktop và Windows Firewall; chỉ cho
+phép kết nối metrics cổng 8002 từ Docker Desktop, không mở cổng này ra
+ZeroTier/Internet.
+

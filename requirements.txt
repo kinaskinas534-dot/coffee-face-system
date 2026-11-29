@@ -1,0 +1,14 @@
+fastapi
+uvicorn
+opencv-python
+insightface
+onnxruntime
+pika          # Thư viện Python kết nối RabbitMQ
+prometheus-client
+opentelemetry-api
+opentelemetry-sdk
+opentelemetry-exporter-otlp-proto-http
+sqlalchemy
+pymysql
+numpy
+Pillow
